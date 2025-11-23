@@ -7,6 +7,12 @@ from player import Player
 from command import Command
 from actions import Actions
 
+# Tkinter imports for GUI
+import tkinter as tk
+from tkinter import ttk, simpledialog
+import sys
+
+
 class Game:
 
     # Constructor
@@ -54,7 +60,10 @@ class Game:
 
         # Setup player and starting room
 
-        self.player = Player(input("\nEntrez votre nom: "))
+        # Create player only if not already set (GUI may have provided one)
+        if self.player is None:
+            self.player = Player(input("\nEntrez votre nom: "))
+        # Set starting room
         self.player.current_room = swamp
 
     # Play the game
@@ -85,15 +94,178 @@ class Game:
 
     # Print the welcome message
     def print_welcome(self):
+        # Safeguard if player hasn't been initialized yet
+        if not self.player:
+            return
         print(f"\nBienvenue {self.player.name} dans ce jeu d'aventure !")
         print("Entrez 'help' si vous avez besoin d'aide.")
-        #
-        print(self.player.current_room.get_long_description())
+        if self.player.current_room:
+            print(self.player.current_room.get_long_description())
+    
+
+
+
+
+##############################
+# Tkinter GUI Implementation #
+##############################
+
+class _StdoutRedirector:
+    """Redirect sys.stdout writes into a Tkinter Text widget."""
+    def __init__(self, text_widget):
+        self.text_widget = text_widget
+
+    def write(self, msg):
+        if msg:
+            self.text_widget.configure(state="normal")
+            self.text_widget.insert("end", msg)
+            self.text_widget.see("end")
+            self.text_widget.configure(state="disabled")
+
+    def flush(self):  # Needed for Python's stdout interface
+        pass
+
+
+class GameGUI(tk.Tk):
+    """Tkinter GUI for the text-based adventure game.
+
+    Layout layers:
+    L3 (top): Split into left image area (600x400) and right buttons.
+    L2 (middle): Scrolling terminal output.
+    L1 (bottom): Command entry field.
+    """
+
+    IMAGE_WIDTH = 600
+    IMAGE_HEIGHT = 400
+
+    def __init__(self):
+        super().__init__()
+        self.title("TBA")
+        self.geometry("900x700")  # Provide enough space
+        self.minsize(900, 650)
+
+        # Underlying game logic instance
+        self.game = Game()
+
+        # Ask player name via dialog (fallback to 'Joueur')
+        name = simpledialog.askstring("Nom", "Entrez votre nom:", parent=self)
+        if not name:
+            name = "Joueur"
+        self.game.player = Player(name)
+        self.game.setup()  # Avoid extra input prompt
+
+        # Build UI layers
+        self._build_layout()
+
+        # Redirect stdout so game prints appear in terminal output area
+        self.original_stdout = sys.stdout
+        sys.stdout = _StdoutRedirector(self.text_output)
+
+        # Print welcome text in GUI
+        self.game.print_welcome()
+
+        # Handle window close
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    # -------- Layout construction --------
+    def _build_layout(self):
+        # Configure root grid: 3 rows (L3, L2, L1)
+        self.grid_rowconfigure(0, weight=0)  # Image/buttons fixed height
+        self.grid_rowconfigure(1, weight=1)  # Terminal output expands
+        self.grid_rowconfigure(2, weight=0)  # Entry fixed
+        self.grid_columnconfigure(0, weight=1)
+
+        # L3 Top frame
+        top_frame = ttk.Frame(self)
+        top_frame.grid(row=0, column=0, sticky="nsew", padx=6, pady=(6,3))
+        top_frame.grid_columnconfigure(0, weight=0)
+        top_frame.grid_columnconfigure(1, weight=1)
+
+        # L3L Image area (left)
+        image_frame = ttk.Frame(top_frame, width=self.IMAGE_WIDTH, height=self.IMAGE_HEIGHT)
+        image_frame.grid(row=0, column=0, sticky="nw", padx=(0,6))
+        image_frame.grid_propagate(False)  # Keep requested size
+        self.canvas = tk.Canvas(image_frame, width=self.IMAGE_WIDTH, height=self.IMAGE_HEIGHT, bg="#222")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.create_text(self.IMAGE_WIDTH/2, self.IMAGE_HEIGHT/2, text="Image Placeholder", fill="white", font=("Helvetica", 18))
+
+        # L3R Buttons area (right)
+        buttons_frame = ttk.Frame(top_frame)
+        buttons_frame.grid(row=0, column=1, sticky="ne")
+        for i in range(10):
+            buttons_frame.grid_rowconfigure(i, weight=0)
+        buttons_frame.grid_columnconfigure(0, weight=1)
+
+        # Command buttons
+        ttk.Button(buttons_frame, text="Help", command=lambda: self._send_command("help")).grid(row=0, column=0, sticky="ew", pady=2)
+        # Movement buttons (N,E,S,O)
+        move_frame = ttk.LabelFrame(buttons_frame, text="Déplacements")
+        move_frame.grid(row=1, column=0, sticky="ew", pady=4)
+        ttk.Button(move_frame, text="Nord", command=lambda: self._send_command("go N")).grid(row=0, column=0, sticky="ew")
+        ttk.Button(move_frame, text="Est", command=lambda: self._send_command("go E")).grid(row=0, column=1, sticky="ew")
+        ttk.Button(move_frame, text="Sud", command=lambda: self._send_command("go S")).grid(row=1, column=0, sticky="ew")
+        ttk.Button(move_frame, text="Ouest", command=lambda: self._send_command("go O")).grid(row=1, column=1, sticky="ew")
+
+        # Quit button
+        ttk.Button(buttons_frame, text="Quitter", command=lambda: self._send_command("quit")).grid(row=2, column=0, sticky="ew", pady=(8,2))
+
+        # L2 Terminal output area (Text + Scrollbar)
+        output_frame = ttk.Frame(self)
+        output_frame.grid(row=1, column=0, sticky="nsew", padx=6, pady=3)
+        output_frame.grid_rowconfigure(0, weight=1)
+        output_frame.grid_columnconfigure(0, weight=1)
+
+        scrollbar = ttk.Scrollbar(output_frame, orient="vertical")
+        self.text_output = tk.Text(output_frame, wrap="word", yscrollcommand=scrollbar.set, state="disabled", bg="#111", fg="#eee")
+        scrollbar.config(command=self.text_output.yview)
+        self.text_output.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+
+        # L1 Entry area
+        entry_frame = ttk.Frame(self)
+        entry_frame.grid(row=2, column=0, sticky="ew", padx=6, pady=(3,6))
+        entry_frame.grid_columnconfigure(0, weight=1)
+
+        self.entry_var = tk.StringVar()
+        self.entry = ttk.Entry(entry_frame, textvariable=self.entry_var)
+        self.entry.grid(row=0, column=0, sticky="ew")
+        self.entry.bind("<Return>", self._on_enter)
+        self.entry.focus_set()
+
+    # -------- Event handlers --------
+    def _on_enter(self, event=None):
+        value = self.entry_var.get().strip()
+        if value:
+            self._send_command(value)
+        self.entry_var.set("")
+
+    def _send_command(self, command):
+        if self.game.finished:
+            return
+        # Echo the command in output area
+        print(f"> {command}\n")
+        self.game.process_command(command)
+        if self.game.finished:
+            # Disable further input
+            self.entry.configure(state="disabled")
+            for child in self.children.values():
+                pass  # Placeholder if we later need to disable buttons globally
+
+    def _on_close(self):
+        # Restore stdout and destroy window
+        sys.stdout = self.original_stdout
+        self.destroy()
+
+
+def run_gui():
+    pass
     
 
 def main():
     # Create a game object and play the game
-    Game().play()
+    # Game().play()
+    app = GameGUI()
+    app.mainloop()
     
 
 if __name__ == "__main__":
