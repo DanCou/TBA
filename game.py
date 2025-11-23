@@ -246,10 +246,9 @@ class GameGUI(tk.Tk):
         print(f"> {command}\n")
         self.game.process_command(command)
         if self.game.finished:
-            # Disable further input
+            # Disable further input and schedule close (brief delay to show farewell)
             self.entry.configure(state="disabled")
-            for child in self.children.values():
-                pass  # Placeholder if we later need to disable buttons globally
+            self.after(600, self._on_close)
 
     def _on_close(self):
         # Restore stdout and destroy window
@@ -257,15 +256,24 @@ class GameGUI(tk.Tk):
         self.destroy()
 
 
-def run_gui():
-    pass
-    
-
 def main():
-    # Create a game object and play the game
-    # Game().play()
-    app = GameGUI()
-    app.mainloop()
+    """Entry point.
+
+    If '--cli' is passed as an argument, start the classic console version.
+    Otherwise launch the Tkinter GUI.
+    Fallback to CLI if GUI cannot be initialized (e.g., headless environment).
+    """
+    args = sys.argv[1:]
+    if '--cli' in args:
+        Game().play()
+        return
+    try:
+        app = GameGUI()
+        app.mainloop()
+    except Exception as e:
+        # Fallback to CLI if GUI fails (e.g., no DISPLAY)
+        print(f"GUI indisponible ({e}). Passage en mode console.")
+        Game().play()
     
 
 if __name__ == "__main__":
