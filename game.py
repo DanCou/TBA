@@ -1,83 +1,113 @@
-# Description: Game class
+"""Game class"""
 
 # Import modules
+from pathlib import Path
+import sys
+
+# Tkinter imports for GUI
+import tkinter as tk
+from tkinter import ttk, simpledialog
 
 from room import Room
 from player import Player
 from command import Command
 from actions import Actions
 
-# Tkinter imports for GUI
-import tkinter as tk
-from tkinter import ttk, simpledialog
-import sys
-
 
 class Game:
+    """The Game class manages the overall game state and flow."""
 
-    # Constructor
     def __init__(self):
         self.finished = False
         self.rooms = []
         self.commands = {}
         self.player = None
-    
+
     # Setup the game
-    def setup(self):
+    def setup(self, player_name=None):
+        """Initialize the game with rooms and commands"""
+        self._setup_commands()
+        self._setup_rooms()
+        self._setup_player(player_name)
 
-        # Setup commands
 
-        help = Command("help", " : afficher cette aide", Actions.help, 0)
-        self.commands["help"] = help
-        quit = Command("quit", " : quitter le jeu", Actions.quit, 0)
-        self.commands["quit"] = quit
-        go = Command("go", " <direction> : se déplacer dans une direction cardinale (N, E, S, O)", Actions.go, 1)
-        self.commands["go"] = go
-        
-        # Setup rooms
+    def _setup_commands(self):
+        """Initialize all game commands."""
+        self.commands["help"] = Command("help"
+                                        , " : afficher cette aide"
+                                        , Actions.help
+                                        , 0)
+        self.commands["quit"] = Command("quit"
+                                        , " : quitter le jeu"
+                                        , Actions.quit
+                                        , 0)
+        self.commands["go"] = Command("go"
+                                      , " <N|E|S|O> : se déplacer dans une direction cardinale"
+                                      , Actions.go
+                                      , 1)
 
-        forest = Room("Forest", "dans une forêt enchantée. Vous entendez une brise légère à travers la cime des arbres.")
-        self.rooms.append(forest)
-        tower = Room("Tower", "dans une immense tour en pierre qui s'élève au dessus des nuages.")
-        self.rooms.append(tower)
-        cave = Room("Cave", "dans une grotte profonde et sombre. Des voix semblent provenir des profondeurs.")
-        self.rooms.append(cave)
-        cottage = Room("Cottage", "dans un petit chalet pittoresque avec un toit de chaume. Une épaisse fumée verte sort de la cheminée.")
-        self.rooms.append(cottage)
-        swamp = Room("Swamp", "dans un marécage sombre et ténébreux. L'eau bouillonne, les abords sont vaseux.")
-        self.rooms.append(swamp)
-        castle = Room("Castle", "dans un énorme château fort avec des douves et un pont levis. Sur les tours, des flèches en or massif.")
-        self.rooms.append(castle)
 
-        # Create exits for rooms
+    def _setup_rooms(self):
+        """Initialize all rooms and their exits."""
+        # Create rooms with their associated images
+        s = "dans une forêt enchantée, avec une brise légère à travers la cime des arbres."
+        forest = Room("Forest", s, image="forest.png")
 
-        forest.exits = {"N" : cave, "E" : tower, "S" : castle, "O" : None}
-        tower.exits = {"N" : cottage, "E" : None, "S" : swamp, "O" : forest}
-        cave.exits = {"N" : None, "E" : cottage, "S" : forest, "O" : None}
-        cottage.exits = {"N" : None, "E" : None, "S" : tower, "O" : cave}
-        swamp.exits = {"N" : tower, "E" : None, "S" : None, "O" : castle}
-        castle.exits = {"N" : forest, "E" : swamp, "S" : None, "O" : None}
+        s = "dans une immense tour en pierre qui s'élève au dessus des nuages."
+        tower = Room("Tower", s, image="tower.png")
 
-        # Setup player and starting room
+        s = "dans une grotte profonde et sombre. Des voix proviennent des profondeurs."
+        cave = Room("Cave", s, image="cave.png")
 
-        # Create player only if not already set (GUI may have provided one)
-        if self.player is None:
-            self.player = Player(input("\nEntrez votre nom: "))
-        # Set starting room
-        self.player.current_room = swamp
+        s = "dans un chalet au toit de chaume. Une épaisse fumée verte sort de la cheminée."
+        cottage = Room("Cottage", s, image="cottage.png")
+
+        s = "dans un marécage vaseux, sombre et ténébreux. L'eau bouillonne."
+        swamp = Room("Swamp", s, image="swamp.png")
+
+        s = "dans un château fort avec un pont levis et des tours à la flèche en or massif."
+        castle = Room("Castle", s, image="castle.png")
+
+        # Add rooms to game
+        for room in [forest, tower, cave, cottage, swamp, castle]:
+            self.rooms.append(room)
+
+        # Create exits
+        forest.exits = {"N": cave, "E": tower, "S": castle, "O": None}
+        tower.exits = {"N": cottage, "E": None, "S": swamp, "O": forest}
+        cave.exits = {"N": None, "E": cottage, "S": forest, "O": None}
+        cottage.exits = {"N": None, "E": None, "S": tower, "O": cave}
+        swamp.exits = {"N": tower, "E": None, "S": None, "O": castle}
+        castle.exits = {"N": forest, "E": swamp, "S": None, "O": None}
+
+
+    def _setup_player(self, player_name=None):
+        """Initialize the player."""
+        if player_name is None:
+            player_name = input("\nEntrez votre nom: ")
+
+        self.player = Player(player_name)
+        # Find swamp room by name instead of using index
+        starting_room_name = "Swamp"
+        starting_room = next((room for room in self.rooms if room.name == starting_room_name))
+        self.player.current_room = starting_room
+
 
     # Play the game
     def play(self):
+        """Main game loop."""
+
         self.setup()
         self.print_welcome()
         # Loop until the game is finished
         while not self.finished:
             # Get the command from the player
             self.process_command(input("> "))
-        return None
+
 
     # Process the command entered by the player
     def process_command(self, command_string) -> None:
+        """Process the command entered by the player."""
 
         # Split the command string into a list of words
         list_of_words = command_string.split(" ")
@@ -85,25 +115,28 @@ class Game:
         command_word = list_of_words[0]
 
         # If the command is not recognized, print an error message
-        if command_word not in self.commands.keys():
-            print(f"\nCommande '{command_word}' non reconnue. Entrez 'help' pour voir la liste des commandes disponibles.\n")
+        if command_word not in self.commands:
+            msg = f"\nCommande '{command_word}' non reconnue."
+            msg += " Entrez 'help' pour voir la liste des commandes disponibles.\n"
+            print(msg)
         # If the command is recognized, execute it
         else:
             command = self.commands[command_word]
             command.action(self, list_of_words, command.number_of_parameters)
 
+
     # Print the welcome message
     def print_welcome(self):
-        # Safeguard if player hasn't been initialized yet
-        if not self.player:
+        """Print the welcome message."""
+        # Guard against None values
+        if not self.player or not self.player.name:
             return
+
         print(f"\nBienvenue {self.player.name} dans ce jeu d'aventure !")
         print("Entrez 'help' si vous avez besoin d'aide.")
+
         if self.player.current_room:
             print(self.player.current_room.get_long_description())
-    
-
-
 
 
 ##############################
@@ -116,14 +149,15 @@ class _StdoutRedirector:
         self.text_widget = text_widget
 
     def write(self, msg):
+        """Write message to the Text widget."""
         if msg:
             self.text_widget.configure(state="normal")
             self.text_widget.insert("end", msg)
             self.text_widget.see("end")
             self.text_widget.configure(state="disabled")
 
-    def flush(self):  # Needed for Python's stdout interface
-        pass
+    def flush(self):
+        """Flush method required by sys.stdout interface (no-op for Text widget)."""
 
 
 class GameGUI(tk.Tk):
@@ -151,8 +185,7 @@ class GameGUI(tk.Tk):
         name = simpledialog.askstring("Nom", "Entrez votre nom:", parent=self)
         if not name:
             name = "Joueur"
-        self.game.player = Player(name)
-        self.game.setup()  # Avoid extra input prompt
+        self.game.setup(player_name=name)  # Pass name to avoid double prompt
 
         # Build UI layers
         self._build_layout()
@@ -164,8 +197,12 @@ class GameGUI(tk.Tk):
         # Print welcome text in GUI
         self.game.print_welcome()
 
+        # Load initial room image
+        self._update_room_image()
+
         # Handle window close
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+
 
     # -------- Layout construction --------
     def _build_layout(self):
@@ -185,9 +222,15 @@ class GameGUI(tk.Tk):
         image_frame = ttk.Frame(top_frame, width=self.IMAGE_WIDTH, height=self.IMAGE_HEIGHT)
         image_frame.grid(row=0, column=0, sticky="nw", padx=(0,6))
         image_frame.grid_propagate(False)  # Keep requested size
-        self.canvas = tk.Canvas(image_frame, width=self.IMAGE_WIDTH, height=self.IMAGE_HEIGHT, bg="#222")
+        self.canvas = tk.Canvas(image_frame,
+                                width=self.IMAGE_WIDTH,
+                                height=self.IMAGE_HEIGHT,
+                                bg="#222")
         self.canvas.pack(fill="both", expand=True)
-        self.canvas.create_text(self.IMAGE_WIDTH/2, self.IMAGE_HEIGHT/2, text="Image Placeholder", fill="white", font=("Helvetica", 18))
+
+        # Initialize image reference (will be loaded by _update_room_image)
+        self._image_ref = None  # Keep reference to prevent garbage collection
+        # Initial image will be loaded after welcome message
 
         # L3R Buttons area (right)
         buttons_frame = ttk.Frame(top_frame)
@@ -196,18 +239,46 @@ class GameGUI(tk.Tk):
             buttons_frame.grid_rowconfigure(i, weight=0)
         buttons_frame.grid_columnconfigure(0, weight=1)
 
+        # Load button images (keep references to prevent garbage collection)
+        assets_dir = Path(__file__).parent / 'assets'
+        # Load pre-resized 50x50 PNG images for better quality
+        self._btn_help = tk.PhotoImage(file=assets_dir / 'help-50.png')
+        self._btn_up = tk.PhotoImage(file=assets_dir / 'up-arrow-50.png')
+        self._btn_down = tk.PhotoImage(file=assets_dir / 'down-arrow-50.png')
+        self._btn_left = tk.PhotoImage(file=assets_dir / 'left-arrow-50.png')
+        self._btn_right = tk.PhotoImage(file=assets_dir / 'right-arrow-50.png')
+        self._btn_quit = tk.PhotoImage(file=assets_dir / 'quit-50.png')
+
         # Command buttons
-        ttk.Button(buttons_frame, text="Help", command=lambda: self._send_command("help")).grid(row=0, column=0, sticky="ew", pady=2)
+        tk.Button(buttons_frame,
+                  image=self._btn_help,
+                  command=lambda: self._send_command("help"),
+                  bd=0).grid(row=0, column=0, sticky="ew", pady=2)
         # Movement buttons (N,E,S,O)
         move_frame = ttk.LabelFrame(buttons_frame, text="Déplacements")
         move_frame.grid(row=1, column=0, sticky="ew", pady=4)
-        ttk.Button(move_frame, text="Nord", command=lambda: self._send_command("go N")).grid(row=0, column=0, sticky="ew")
-        ttk.Button(move_frame, text="Est", command=lambda: self._send_command("go E")).grid(row=0, column=1, sticky="ew")
-        ttk.Button(move_frame, text="Sud", command=lambda: self._send_command("go S")).grid(row=1, column=0, sticky="ew")
-        ttk.Button(move_frame, text="Ouest", command=lambda: self._send_command("go O")).grid(row=1, column=1, sticky="ew")
+        tk.Button(move_frame,
+                  image=self._btn_up,
+                  command=lambda: self._send_command("go N"),
+                  bd=0).grid(row=0, column=0, columnspan=2)
+        tk.Button(move_frame,
+                  image=self._btn_left,
+                  command=lambda: self._send_command("go O"),
+                  bd=0).grid(row=1, column=0)
+        tk.Button(move_frame,
+                  image=self._btn_right,
+                  command=lambda: self._send_command("go E"),
+                  bd=0).grid(row=1, column=1)
+        tk.Button(move_frame,
+                  image=self._btn_down,
+                  command=lambda: self._send_command("go S"),
+                  bd=0).grid(row=2, column=0, columnspan=2)
 
         # Quit button
-        ttk.Button(buttons_frame, text="Quitter", command=lambda: self._send_command("quit")).grid(row=2, column=0, sticky="ew", pady=(8,2))
+        tk.Button(buttons_frame,
+                  image=self._btn_quit,
+                  command=lambda: self._send_command("quit"),
+                  bd=0).grid(row=2, column=0, sticky="ew", pady=(8,2))
 
         # L2 Terminal output area (Text + Scrollbar)
         output_frame = ttk.Frame(self)
@@ -216,7 +287,11 @@ class GameGUI(tk.Tk):
         output_frame.grid_columnconfigure(0, weight=1)
 
         scrollbar = ttk.Scrollbar(output_frame, orient="vertical")
-        self.text_output = tk.Text(output_frame, wrap="word", yscrollcommand=scrollbar.set, state="disabled", bg="#111", fg="#eee")
+        self.text_output = tk.Text(output_frame,
+                                   wrap="word",
+                                   yscrollcommand=scrollbar.set,
+                                   state="disabled",
+                                   bg="#111", fg="#eee")
         scrollbar.config(command=self.text_output.yview)
         self.text_output.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
@@ -232,12 +307,52 @@ class GameGUI(tk.Tk):
         self.entry.bind("<Return>", self._on_enter)
         self.entry.focus_set()
 
+
+    # -------- Image update --------
+    def _update_room_image(self):
+        """Update the canvas image based on the current room."""
+        if not self.game.player or not self.game.player.current_room:
+            return
+
+        room = self.game.player.current_room
+        assets_dir = Path(__file__).parent / 'assets'
+
+        # Use room-specific image if available, otherwise fallback
+        if room.image:
+            image_path = assets_dir / room.image
+        else:
+            image_path = assets_dir / 'scene.png'
+
+        try:
+            # Load new image
+            self._image_ref = tk.PhotoImage(file=image_path)
+            # Clear canvas and redraw image
+            self.canvas.delete("all")
+            self.canvas.create_image(
+                self.IMAGE_WIDTH/2,
+                self.IMAGE_HEIGHT/2,
+                image=self._image_ref
+            )
+        except FileNotFoundError:
+            # Fallback to text if image not found or cannot be loaded
+            self.canvas.delete("all")
+            self.canvas.create_text(
+                self.IMAGE_WIDTH/2,
+                self.IMAGE_HEIGHT/2,
+                text=f"Image: {room.name}",
+                fill="white",
+                font=("Helvetica", 18)
+            )
+
+
     # -------- Event handlers --------
-    def _on_enter(self, event=None):
+    def _on_enter(self, _event=None):
+        """Handle Enter key press in the entry field."""
         value = self.entry_var.get().strip()
         if value:
             self._send_command(value)
         self.entry_var.set("")
+
 
     def _send_command(self, command):
         if self.game.finished:
@@ -245,10 +360,13 @@ class GameGUI(tk.Tk):
         # Echo the command in output area
         print(f"> {command}\n")
         self.game.process_command(command)
+        # Update room image after command (in case player moved)
+        self._update_room_image()
         if self.game.finished:
             # Disable further input and schedule close (brief delay to show farewell)
             self.entry.configure(state="disabled")
             self.after(600, self._on_close)
+
 
     def _on_close(self):
         # Restore stdout and destroy window
@@ -270,11 +388,11 @@ def main():
     try:
         app = GameGUI()
         app.mainloop()
-    except Exception as e:
-        # Fallback to CLI if GUI fails (e.g., no DISPLAY)
+    except tk.TclError as e:
+        # Fallback to CLI if GUI fails (e.g., no DISPLAY, Tkinter not available)
         print(f"GUI indisponible ({e}). Passage en mode console.")
         Game().play()
-    
+
 
 if __name__ == "__main__":
     main()
